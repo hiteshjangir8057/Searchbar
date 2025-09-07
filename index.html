@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advanced Search Engine</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: linear-gradient(135deg, #4e54c8, #8f94fb);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ===== Header (Search Bar at Top) ===== */
+    .header {
+      width: 100%;
+      max-width: 900px;
+      padding: 30px 20px 15px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      background: linear-gradient(135deg, #4e54c8, #8f94fb);
+      z-index: 10;
+    }
+
+    h1 {
+      font-size: clamp(24px, 4vw, 36px);
+      font-weight: 600;
+      margin-bottom: 20px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .search-box {
+      width: 100%;
+      background: #fff;
+      border-radius: 40px;
+      display: flex;
+      align-items: center;
+      padding: 12px 20px;
+      box-shadow: 0px 4px 12px rgba(0,0,0,0.2);
+      transition: all 0.3s ease;
+    }
+    .search-box:hover {
+      box-shadow: 0px 6px 18px rgba(0,0,0,0.35);
+      transform: translateY(-2px);
+    }
+
+    input {
+      width: 100%;
+      border: none;
+      outline: none;
+      font-size: 16px;
+      padding: 10px;
+      background: transparent;
+      color: #202124;
+    }
+    input::placeholder {
+      color: #666;
+    }
+
+    /* ===== Results ===== */
+    .results {
+      margin-top: 15px;
+      width: 100%;
+      max-width: 900px;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0px 6px 16px rgba(0,0,0,0.25);
+      color: #202124;
+      overflow-y: auto;
+    }
+
+    .result-item {
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      transition: background 0.25s ease;
+      font-size: 15px;
+    }
+    .result-item:hover {
+      background: #f1f3f4;
+    }
+
+    .result-item img {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      margin-right: 14px;
+      object-fit: cover;
+      border: 2px solid #eee;
+    }
+
+    .loading {
+      padding: 16px;
+      text-align: center;
+      color: #5f6368;
+      font-style: italic;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <div class="header">
+    <h1>🔎 Advanced Search</h1>
+    <div class="search-box">
+      <input type="text" id="search" placeholder="Type to search...">
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results" id="results"></div>
+
+  <script>
+    const GEMINI_KEY = "AIzaSyAtb7JasKMaKIDEyeWWozI9Rz3nBCn2IUk"; 
+    const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`;
+    const UNSPLASH_KEY = "RcIbr0NRetX7MX4X3RfAQPeuIP22bJ4yM84vKZYoFbY"; 
+
+    async function searchGemini(query) {
+      const body = {
+        contents: [{
+          parts: [{
+            text: `Return ONLY a JSON array of 5 related search suggestions for "${query}". 
+            Format strictly like this:
+            [
+              {"name": "example1"},
+              {"name": "example2"}
+            ]`
+          }]
+        }]
+      };
+
+      const res = await fetch(GEMINI_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      try {
+        const text = data.candidates[0].content.parts[0].text;
+        const cleaned = text.replace(/```json|```/g, "").trim();
+        return JSON.parse(cleaned);
+      } catch (e) {
+        console.error("Gemini Parsing Error:", e);
+        return [];
+      }
+    }
+
+    async function searchUnsplash(query) {
+      const url = `https://api.unsplash.com/search/photos?query=${query}&client_id=${UNSPLASH_KEY}&per_page=1`;
+      const res = await fetch(url);
+      const data = await res.json();
+      return data.results.length > 0 ? data.results[0].urls.thumb : "https://via.placeholder.com/42";
+    }
+
+    document.getElementById('search').addEventListener('input', async (e) => {
+      const query = e.target.value.trim();
+      const resultsBox = document.getElementById('results');
+      resultsBox.innerHTML = '';
+
+      if(query.length > 2){
+        resultsBox.innerHTML = '<div class="loading">Loading...</div>';
+
+        const suggestions = await searchGemini(query);
+        resultsBox.innerHTML = '';
+
+        for (let item of suggestions) {
+          const imgUrl = await searchUnsplash(item.name);
+          const div = document.createElement('div');
+          div.classList.add('result-item');
+          div.innerHTML = `<img src="${imgUrl}" alt=""> <span>${item.name}</span>`;
+          resultsBox.appendChild(div);
+        }
+
+        if (suggestions.length === 0) {
+          resultsBox.innerHTML = '<div class="loading">No results found</div>';
+        }
+      }
+    });
+  </script>
+</body>
+</html>
